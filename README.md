@@ -1,3 +1,23 @@
+# CS259 (H743_DUAL_IMU) - ArduPilot 4.7.4-beta1-r1
+
+The CS259 changes are already applied in this repository. No patching is needed.
+
+```bash
+git clone --recursive https://github.com/aliuysal60/CS259-ardupilot.git
+cd CS259-ardupilot
+./waf configure --board H743_DUAL_IMU
+./waf copter
+```
+
+- For Plane use `./waf plane`. For bidirectional DShot use `--board H743_DUAL_IMU-bdshot`.
+- Output: `build/H743_DUAL_IMU/bin/`
+- Do not use "Download ZIP": it leaves out the submodules and does not build.
+- Toolchain and board settings: see [CS259_BUILD.md](CS259_BUILD.md).
+
+The original ArduPilot README follows.
+
+---
+
 # ArduPilot Project
 
 [![Discord](https://img.shields.io/discord/674039678562861068.svg)](https://ardupilot.org/discord)
