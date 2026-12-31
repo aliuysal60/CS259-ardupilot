@@ -201,8 +201,9 @@ bool AP_InertialSensor_BMI088::accel_init()
 
     uint8_t v;
 
-    // dummy ready on accel ChipID to init accel (see section 3 of datasheet)
+    // dummy read on accel ChipID to switch accel to SPI mode (see section 6.1.2 of datasheet)
     read_accel_registers(REGA_CHIPID, &v, 1);
+    hal.scheduler->delay(1);
 
     if (!read_accel_registers(REGA_CHIPID, &v, 1)) {
         return false;
@@ -241,6 +242,13 @@ bool AP_InertialSensor_BMI088::gyro_init()
 
     uint8_t v;
     if (!dev_gyro->read_registers(REGG_CHIPID, &v, 1) || v != 0x0F) {
+        return false;
+    }
+
+    // GYRO_BANDWIDTH (0x10) bit 7 is fixed 1 on readback; confirm before
+    // issuing soft-reset to guard against a spurious 0x0F on an unpopulated CS.
+    uint8_t bw = 0;
+    if (!dev_gyro->read_registers(REGG_BW, &bw, 1) || (bw & 0x80) == 0) {
         return false;
     }
 
@@ -288,7 +296,10 @@ bool AP_InertialSensor_BMI088::init()
     dev_accel->set_read_flag(0x80);
     dev_gyro->set_read_flag(0x80);
 
-    return accel_init() && gyro_init();
+    // Probe gyro first: on boards where BMI088 accel shares CS with another
+    // mutually-exclusive IMU footprint, checking the dedicated gyro CS first
+    // rejects an absent BMI088 without touching the shared accel CS.
+    return gyro_init() && accel_init();
 }
 
 /*

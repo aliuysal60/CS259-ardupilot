@@ -433,20 +433,37 @@ bool AP_InertialSensor_LSM6DSV::check_whoami()
 
 bool AP_InertialSensor_LSM6DSV::reset_device()
 {
+    // Power down both sensors before SW_RESET while preserving operating mode
+    // bits (AN5763 sections 3.1 and 5.7) in case an MCU-only warm reset left
+    // the IMU running. Clear BDU first so checking BDU==1 after reset confirms
+    // the reset actually executed.
+    uint8_t ctrl1 = 0;
+    uint8_t ctrl2 = 0;
+    if (!read_registers(LSM6DSV_REG_CTRL1, &ctrl1, 1) ||
+        !read_registers(LSM6DSV_REG_CTRL2, &ctrl2, 1)) {
+        return false;
+    }
+    if (!write_register(LSM6DSV_REG_CTRL1, ctrl1 & 0xF0U) ||
+        !write_register(LSM6DSV_REG_CTRL2, ctrl2 & 0xF0U) ||
+        !write_register(LSM6DSV_REG_CTRL3, LSM6DSV_CTRL3_IF_INC)) {
+        return false;
+    }
+    hal.scheduler->delay_microseconds(500);
+
     if (!write_register(LSM6DSV_REG_CTRL3, LSM6DSV_CTRL3_SW_RESET)) {
         return false;
     }
 
+    // Allow LSM6DSK320X reset settling time before polling CTRL3
     const uint32_t start_ms = AP_HAL::millis();
+    hal.scheduler->delay(10);
     while (AP_HAL::millis() - start_ms < LSM6DSV_RESET_TIMEOUT_MS) {
         uint8_t ctrl3 = 0;
-        hal.scheduler->delay(1);
-        if (!read_registers(LSM6DSV_REG_CTRL3, &ctrl3, 1)) {
-            continue;
-        }
-        if ((ctrl3 & LSM6DSV_CTRL3_SW_RESET) == 0) {
+        if (read_registers(LSM6DSV_REG_CTRL3, &ctrl3, 1) &&
+            (ctrl3 & (LSM6DSV_CTRL3_SW_RESET | LSM6DSV_CTRL3_BDU)) == LSM6DSV_CTRL3_BDU) {
             return true;
         }
+        hal.scheduler->delay(1);
     }
 
     return false;

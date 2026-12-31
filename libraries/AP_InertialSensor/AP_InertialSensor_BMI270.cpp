@@ -527,6 +527,19 @@ bool AP_InertialSensor_BMI270::hardware_init()
         read_registers(BMI270_REG_CHIP_ID, &chip_id, 1);
         hal.scheduler->delay(1);
 
+        // Verify CHIP_ID twice (1 ms apart) before issuing SOFTRESET so probing
+        // a shared CS pin does not write to register 0x7E of another IMU
+        // (e.g. ICM-45686/42688) or trigger on a transient live data byte.
+        chip_id = 0;
+        if (!read_registers(BMI270_REG_CHIP_ID, &chip_id, 1) || chip_id != BMI270_CHIP_ID) {
+            continue;
+        }
+        hal.scheduler->delay(1);
+        chip_id = 0;
+        if (!read_registers(BMI270_REG_CHIP_ID, &chip_id, 1) || chip_id != BMI270_CHIP_ID) {
+            continue;
+        }
+
         write_register(BMI270_REG_CMD, BMI270_CMD_SOFTRESET);
         hal.scheduler->delay(BMI270_POWERUP_DELAY_MSEC);    // power on and soft reset time is 2ms
 
@@ -534,16 +547,17 @@ bool AP_InertialSensor_BMI270::hardware_init()
         read_registers(BMI270_REG_CHIP_ID, &chip_id, 1);
         hal.scheduler->delay(1);
 
-        read_registers(BMI270_REG_CHIP_ID, &chip_id, 1);
-        if (chip_id != BMI270_CHIP_ID) {
+        chip_id = 0;
+        if (!read_registers(BMI270_REG_CHIP_ID, &chip_id, 1) || chip_id != BMI270_CHIP_ID) {
             continue;
         }
 
         // successfully identified the chip, proceed with initialisation
         read_chip_id = true;
 
-        // disable power save
-        write_register(BMI270_REG_PWR_CONF, 0x00);
+        // disable power save - use _dev->write_register directly to avoid
+        // readback retry loop which interferes with the init sequence
+        _dev->write_register(BMI270_REG_PWR_CONF, 0x00);
         hal.scheduler->delay(1); // needs to be at least 450us
 
         // upload config

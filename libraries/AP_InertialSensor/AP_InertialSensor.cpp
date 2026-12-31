@@ -1157,6 +1157,7 @@ AP_InertialSensor::detect_backends(void)
     uint8_t probe_count __attribute__((unused)) = 0;
     uint8_t enable_mask __attribute__((unused)) = uint8_t(_enable_mask.get());
     uint8_t found_mask __attribute__((unused)) = 0;
+    uint8_t slot_found_mask __attribute__((unused)) = 0;
 
     /*
       use ADD_BACKEND() macro to allow for INS_ENABLE_MASK for enabling/disabling INS backends
@@ -1169,13 +1170,23 @@ AP_InertialSensor::detect_backends(void)
 } while (0)
 
 // Can be used by adding INSTANCE:<num> keyword in hwdef.
-// This keyword is used to denote the instance number of the sensor
-// while probing. Probing is skipped if the instance number doesn't match the
-// backend count. Its important the IMUs are listed in order of precedence globally
-// (i.e. INSTANCE:0 IMUs are listed before INSTANCE:1 IMUs) and locally (i.e. IMUs
-// on the same bus are listed in order of detection precedence)
+// This keyword is used to denote the slot/instance group of the sensor
+// while probing. Remaining probes in the same INSTANCE:<num> group are skipped
+// once a backend is detected in that slot, while allowing later slots to still
+// be probed even if an earlier slot is unpopulated or fails detection.
 
-#define ADD_BACKEND_INSTANCE(x, instance) if (instance == _backend_count) { ADD_BACKEND(x); }
+#define ADD_BACKEND_INSTANCE(x, instance) do { \
+        const uint8_t slot = (instance); \
+        if (slot < 8 && !(slot_found_mask & (1U << slot))) { \
+            if (((1U << slot) & enable_mask) && _add_backend(x)) { \
+                found_mask |= (1U << slot); \
+                slot_found_mask |= (1U << slot); \
+            } \
+        } \
+        if (probe_count <= slot) { \
+            probe_count = slot + 1; \
+        } \
+} while (0)
 
 // Can be used by adding AUX:<devid> keyword in hwdef.
 // AUX:<devid> keyword is used to check for the presence of the sensor
